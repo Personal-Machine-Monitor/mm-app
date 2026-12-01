@@ -422,13 +422,13 @@ macOS defaults to a LaunchAgent because Apple Silicon temperature sensors can be
 
 **CI:** on GitHub Actions, in the public repository only: `ci.yml` (fmt, clippy, tests and release builds on each OS) on each push and pull request, `nightly.yml` (the budget benchmark) each night, and `release.yml`, which a version tag (`v` and the version) sets off: it builds every download under the names the website links to and drafts a release with them.
 
-**Targets.** Each builds on its own native GitHub runner, so nothing is cross-compiled except the second Mac architecture, which Apple's toolchain handles natively.
+**Targets.** Each builds on its own native GitHub runner, so nothing is cross-compiled. Macs are Apple silicon only: GitHub's Mac runners are scarce, and there's no Intel release to test.
 
 | Target | Runner | Notes |
 | --- | --- | --- |
 | `x86_64-unknown-linux-musl` | `ubuntu-24.04` | `apt install musl-tools`; static binary that runs on any distro |
 | `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` | same |
-| `aarch64-apple-darwin`, `x86_64-apple-darwin` | `macos-15` | combined with `lipo` into a universal binary |
+| `aarch64-apple-darwin` | `macos-26` | |
 | `x86_64-pc-windows-msvc` | `windows-2022` | |
 
 The only C code is `ring`'s assembly, which builds with the runners' stock compilers. To try a Linux build on your Mac, use `cargo zigbuild`; you'll rarely need to.
