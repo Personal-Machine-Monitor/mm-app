@@ -1,0 +1,3 @@
+# Every text file checks out with LF line endings on every OS. Windows checkouts otherwise turn them
+# into CRLF, and files compared byte for byte (api/openapi.yaml) or embedded in the builds differ.
+* text=auto eol=lf

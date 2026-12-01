@@ -2178,7 +2178,7 @@ dependencies = [
 
 [[package]]
 name = "mm-desktop"
-version = "0.1.87"
+version = "0.1.88"
 dependencies = [
  "getrandom 0.3.4",
  "hmac",

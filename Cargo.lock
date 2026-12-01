@@ -1006,7 +1006,7 @@ dependencies = [
 
 [[package]]
 name = "mm-core"
-version = "0.1.87"
+version = "0.1.88"
 dependencies = [
  "anyhow",
  "argon2",
