@@ -1,7 +1,7 @@
 {
   "name": "mm-ui",
   "private": true,
-  "version": "0.1.90",
+  "version": "1.0.0",
   "type": "module",
   "description": "machine-monitor dashboard, embedded in mm-core (ADR 0011)",
   "scripts": {
