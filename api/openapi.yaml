@@ -1,0 +1,2035 @@
+openapi: 3.1.0
+info:
+  title: machine-monitor local API
+  description: 'Served by mm-core on 127.0.0.1. Authenticate with a signed request (`Authorization: MM-HMAC …`, see core/src/api/sign.rs), `Authorization: Bearer <api.token>`, or `Authorization: Session <id>` from POST /api/v1/session.'
+  license:
+    name: MIT
+    identifier: MIT
+  version: '1'
+paths:
+  /api/v1/alerts:
+    get:
+      tags:
+      - routes
+      summary: Alert rules and the alerts going on now. On an agent, relayed from its host (ADR 0015).
+      operationId: get_alerts
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertsInfo'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    put:
+      tags:
+      - routes
+      summary: |-
+        Replaces this host's alert rules, now and in the config. What was firing starts over. Hosts
+        only: an agent never changes its host.
+      operationId: put_alerts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRules'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertsInfo'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/events:
+    get:
+      tags:
+      - routes
+      summary: |-
+        The newest events that match, from the whole fleet or one machine (newest first). On an agent,
+        relayed from its host (ADR 0015).
+      operationId: get_events
+      parameters:
+      - name: machine
+        in: query
+        description: One machine's events only.
+        required: false
+        schema:
+          type: string
+      - name: severity
+        in: query
+        description: This severity and worse.
+        required: false
+        schema:
+          type: string
+      - name: max_severity
+        in: query
+        description: This severity and milder.
+        required: false
+        schema:
+          type: string
+      - name: source
+        in: query
+        description: This source only (exactly as shown, e.g. `journald:sshd`).
+        required: false
+        schema:
+          type: string
+      - name: origin
+        in: query
+        description: OS log events (`os`), messages programs sent (`local`), or alerts (`derived`) only.
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: Words that must all appear in the source, title, message or a field.
+        required: false
+        schema:
+          type: string
+      - name: after
+        in: query
+        description: Only events from this time (ms) on.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: before
+        in: query
+        description: 'Only events from before this time (ms): pass the oldest one shown to get the page after.'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        description: At most this many (default 100, at most 500).
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StoredEvent'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    post:
+      tags:
+      - routes
+      summary: |-
+        Sends events from a program on this machine to every host (what `mm-core send` uses; ADR
+        0009). Needs no token, only a local connection and `Content-Type: application/json`. Over
+        20 a minute from one source, the rest are dropped and counted in one summary event.
+      operationId: post_events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendEvents'
+        required: true
+      responses:
+        '202': {}
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    delete:
+      tags:
+      - routes
+      summary: |-
+        Deletes every stored event that matches the same filters as `GET /api/v1/events` (all pages;
+        `limit` is ignored). Hosts only: events live on the host, and an agent never asks a host to
+        change anything.
+      operationId: delete_events
+      parameters:
+      - name: machine
+        in: query
+        description: One machine's events only.
+        required: false
+        schema:
+          type: string
+      - name: severity
+        in: query
+        description: This severity and worse.
+        required: false
+        schema:
+          type: string
+      - name: max_severity
+        in: query
+        description: This severity and milder.
+        required: false
+        schema:
+          type: string
+      - name: source
+        in: query
+        description: This source only (exactly as shown, e.g. `journald:sshd`).
+        required: false
+        schema:
+          type: string
+      - name: origin
+        in: query
+        description: OS log events (`os`), messages programs sent (`local`), or alerts (`derived`) only.
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: Words that must all appear in the source, title, message or a field.
+        required: false
+        schema:
+          type: string
+      - name: after
+        in: query
+        description: Only events from this time (ms) on.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: before
+        in: query
+        description: 'Only events from before this time (ms): pass the oldest one shown to get the page after.'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        description: At most this many (default 100, at most 500).
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/events/delete:
+    post:
+      tags:
+      - routes
+      summary: |-
+        Deletes these events, one stored copy for each one given (selected on the Events screen).
+        Hosts only, like `DELETE /api/v1/events`.
+      operationId: delete_picked
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PickedEvents'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deleted'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/fleet:
+    get:
+      tags:
+      - fleet
+      summary: This machine and its pairings, as a fleet file.
+      operationId: export
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetFile'
+    put:
+      tags:
+      - fleet
+      summary: |-
+        Makes this machine match the file: its own role and name, then the pins it should have.
+        Listing a machine clears an earlier revocation of it here, as pairing with a code does.
+      operationId: apply
+      parameters:
+      - name: prune
+        in: path
+        description: Also revoke pairings that aren't in the file.
+        required: true
+        schema:
+          type: boolean
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FleetFile'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplyReport'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/fleet/status:
+    post:
+      tags:
+      - fleet
+      summary: Compares the file with this machine's pairings. Changes nothing.
+      operationId: status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FleetFile'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetStatus'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/history:
+    get:
+      tags:
+      - routes
+      summary: How long this host keeps history, and how much each machine's takes on disk. Hosts only.
+      operationId: get_history
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistorySettings'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    put:
+      tags:
+      - routes
+      summary: Sets how many days of history to keep, now and in the config. Older history goes at once.
+      operationId: put_history
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeepBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistorySettings'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/history/{id}:
+    delete:
+      tags:
+      - routes
+      summary: Deletes all of a machine's history on this host. One still reporting starts again from now.
+      operationId: delete_history
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204': {}
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/machines:
+    get:
+      tags:
+      - routes
+      summary: |-
+        Every paired machine (and this one) with online state and headline values. On an agent,
+        relayed from its host (503 when none answers).
+      operationId: machines
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MachineSummary'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/machines/{id}:
+    get:
+      tags:
+      - routes
+      summary: Machine info, metric descriptors and latest values. Counters arrive as `/s` rates.
+      operationId: machine
+      parameters:
+      - name: id
+        in: path
+        description: Full node ID
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineDetail'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/machines/{id}/history:
+    get:
+      tags:
+      - routes
+      summary: |-
+        WebSocket of live values: one JSON `Update` per message. While open, the watched machines
+        collect every second (live mode); they return to idle 10 s after the last viewer leaves.
+        One metric's history for a machine: raw values for ranges up to 6 hours, minute summaries up
+        to 3 days, hour summaries beyond (ADR 0016). On an agent, relayed from its host (ADR 0015).
+      operationId: machine_history
+      parameters:
+      - name: id
+        in: path
+        description: Full node ID
+        required: true
+        schema:
+          type: string
+      - name: metric
+        in: query
+        description: A metric ID, such as `cpu.usage`.
+        required: true
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/pairing:
+    get:
+      tags:
+      - routes
+      operationId: pairing
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pairing'
+  /api/v1/pairing/code:
+    post:
+      tags:
+      - routes
+      summary: |-
+        Opens a 5-minute pairing window and returns its 6-digit code. On an agent, the window opens
+        on its host, so "Add a machine" works from any paired desktop.
+      operationId: pairing_code
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingCode'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/pairing/join:
+    post:
+      tags:
+      - routes
+      summary: Pairs this node with a host using the code shown on the host. Agents (role agent|both) only.
+      operationId: pairing_join
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Peer'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/pairing/{id}:
+    delete:
+      tags:
+      - routes
+      summary: 'Revokes a pairing on this side: the pin is deleted and any connection closes at once.'
+      operationId: revoke
+      parameters:
+      - name: id
+        in: path
+        description: Full node ID
+        required: true
+        schema:
+          type: string
+      responses:
+        '204': {}
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/remote:
+    get:
+      tags:
+      - routes
+      summary: 'Remote access: the dashboard over HTTPS from other computers, behind a password.'
+      operationId: get_remote
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteInfo'
+    put:
+      tags:
+      - routes
+      summary: |-
+        Sets the remote password and/or turns remote access on or off, then restarts mm-core
+        in-process. Either change logs out every remote session.
+      operationId: put_remote
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoteBody'
+        required: true
+      responses:
+        '202': {}
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/self:
+    get:
+      tags:
+      - routes
+      operationId: get_self
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfInfo'
+  /api/v1/self/config:
+    get:
+      tags:
+      - routes
+      summary: |-
+        This machine's config.toml as it is on disk, for the desktop app's editor: on Windows the
+        file is in mm-core's locked folder, which the person using the app can't read. Read-only, and
+        only for signed requests (the app, mm-core commands), never a browser session, so remote access
+        can't read it. Changing it stays a matter for the machine itself (the app saves with an
+        administrator's approval).
+      operationId: get_config
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigText'
+        '403':
+          description: not a signed request
+  /api/v1/self/dashboard:
+    put:
+      tags:
+      - routes
+      summary: |-
+        Turns the browser dashboard on or off, now and in the config. Off also ends browser sessions;
+        the desktop app keeps working.
+      operationId: put_dashboard
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DashboardBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardBody'
+  /api/v1/self/disks:
+    get:
+      tags:
+      - routes
+      operationId: get_disks
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Disks'
+    put:
+      tags:
+      - routes
+      summary: |-
+        Saves which disks this machine doesn't report, then restarts mm-core in-process to use it.
+        Hosts drop an ignored disk's values, and alerts about it end.
+      operationId: put_disks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IgnoreDisks'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Disks'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/self/exec:
+    get:
+      tags:
+      - routes
+      summary: |-
+        This machine's own scripts (`[[exec]]` in config.toml, docs/collectors.md) and how each is
+        doing. Read-only: scripts run with mm-core's rights, so they're only ever added by editing the
+        config file on the machine itself.
+      operationId: get_exec
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExecStatus'
+  /api/v1/self/name:
+    put:
+      tags:
+      - routes
+      summary: |-
+        Renames this machine (what other machines and the dashboard show), then restarts mm-core
+        in-process. Hosts show the new name the next time this machine connects.
+      operationId: put_name
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NameBody'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NameBody'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/self/os-events:
+    get:
+      tags:
+      - routes
+      summary: This machine's OS log settings.
+      operationId: get_os_events
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OsEvents'
+    put:
+      tags:
+      - routes
+      summary: Saves this machine's OS log settings, then restarts mm-core in-process to use them.
+      operationId: put_os_events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OsEvents'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OsEvents'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/self/role:
+    put:
+      tags:
+      - routes
+      summary: Saves the new role and restarts mm-core in-process (connections drop briefly).
+      operationId: put_role
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleBody'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleBody'
+  /api/v1/self/syslog:
+    get:
+      tags:
+      - routes
+      summary: This machine's syslog listener settings.
+      operationId: get_syslog
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Syslog'
+    put:
+      tags:
+      - routes
+      summary: Saves this machine's syslog listener settings, then restarts mm-core in-process to use them.
+      operationId: put_syslog
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Syslog'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Syslog'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/session:
+    post:
+      tags:
+      - routes
+      summary: |-
+        Trades a one-time login link (from `mm-core open` or the desktop app, both of which check
+        they're talking to mm-core first) for a session. Pasting the token into a page is gone: the
+        page could be served by any program that took the port while mm-core was down.
+      operationId: session
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewSession'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/session/link:
+    post:
+      tags:
+      - routes
+      summary: A one-time code that logs a browser in, so nobody has to paste the token (`mm-core open`).
+      operationId: session_link
+      requestBody:
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/LinkRequest'
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginLink'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /api/v1/stream:
+    get:
+      tags:
+      - routes
+      operationId: stream
+      parameters:
+      - name: machines
+        in: path
+        description: Comma-separated node IDs; omit for the whole fleet.
+        required: true
+        schema:
+          type:
+          - string
+          - 'null'
+      responses:
+        '101':
+          description: WebSocket of Update messages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Update'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  schemas:
+    AlertRules:
+      type: object
+      required:
+      - rules
+      properties:
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+    AlertsInfo:
+      type: object
+      required:
+      - rules
+      - firing
+      - red
+      properties:
+        firing:
+          type: array
+          items:
+            $ref: '#/components/schemas/Firing'
+          description: What's going on now, worst first.
+        red:
+          type: array
+          items:
+            $ref: '#/components/schemas/Red'
+          description: Values shown red, now or in the last hour, with how often (no rule needed).
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+          description: This host's rules, in order (`Firing.rule` is a place in this list).
+    ApiError:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: string
+    ApplyReport:
+      type: object
+      required:
+      - paired
+      - extra
+      - pruned
+      - restarting
+      properties:
+        extra:
+          type: array
+          items:
+            type: string
+          description: Paired here but not in the file (left alone unless `prune`).
+        paired:
+          type: array
+          items:
+            type: string
+          description: 'Names of the machines newly paired (some may appear twice: as host and as agent).'
+        pruned:
+          type: array
+          items:
+            type: string
+        restarting:
+          type: boolean
+          description: This machine's role or name changed; mm-core is restarting with it.
+    Attention:
+      type: object
+      description: 'What needs a look on a machine, for the tray menu: its values at amber or red.'
+      required:
+      - level
+      - count
+      properties:
+        count:
+          type: integer
+          format: int32
+          description: How many values are amber or red.
+          minimum: 0
+        level:
+          $ref: '#/components/schemas/Level'
+          description: The worst of them; `ok` when none (or the machine is offline).
+        worst:
+          type:
+          - string
+          - 'null'
+          description: |-
+            The worst one as text, such as `Disk usage (/) 96.0%`: red before amber, then the
+            furthest past its level.
+    ConfigText:
+      type: object
+      required:
+      - path
+      - text
+      properties:
+        path:
+          type: string
+        text:
+          type: string
+          description: Empty when there's no file (mm-core uses its defaults).
+    DashboardBody:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+    Deleted:
+      type: object
+      required:
+      - deleted
+      properties:
+        deleted:
+          type: integer
+          format: int64
+          description: How many events were deleted.
+          minimum: 0
+    Discovered:
+      type: object
+      description: A host seen on the LAN by mDNS.
+      required:
+      - id
+      - short_id
+      - name
+      - addr
+      properties:
+        addr:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        short_id:
+          type: string
+    Disks:
+      type: object
+      description: This machine's disks, and the ones it doesn't report (config `ignore_disks`).
+      required:
+      - disks
+      - ignored
+      properties:
+        disks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Volume'
+          description: The disks it would report, ignored ones included.
+        ignored:
+          type: array
+          items:
+            type: string
+          description: Mount points not reported; one may not be plugged in just now.
+    Entry:
+      type: object
+      required:
+      - name
+      - id
+      - role
+      properties:
+        address:
+          type:
+          - string
+          - 'null'
+          description: '`host[:port]`, for hosts on networks where discovery doesn''t reach.'
+        id:
+          type: string
+          description: Full node ID, 64 hex digits (`mm-core peers` shows short ones; `fleet export` writes full).
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+    Event:
+      type: object
+      required:
+      - ts_ms
+      - source
+      - severity
+      - message
+      - origin
+      properties:
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+        message:
+          type: string
+          description: At most 8 KB.
+        origin:
+          $ref: '#/components/schemas/Origin'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        source:
+          type: string
+          description: 'Who sent it: "backup", "journald"; as claimed, for local events.'
+        suppressed:
+          type: integer
+          format: int32
+          description: 'More than 0: a rate-limit summary standing in for this many events that were dropped.'
+          minimum: 0
+        title:
+          type: string
+        ts_ms:
+          type: integer
+          format: int64
+    ExecStatus:
+      type: object
+      description: How one script is doing, for Settings → My scripts and `mm-core exec`.
+      required:
+      - name
+      - command
+      - interval_s
+      - timeout_s
+      - state
+      - metrics
+      properties:
+        command:
+          type: array
+          items:
+            type: string
+        error:
+          type:
+          - string
+          - 'null'
+        interval_s:
+          type: integer
+          format: int64
+          minimum: 0
+        last_ok_ms:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        last_run_ms:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        metrics:
+          type: array
+          items:
+            type: string
+          description: Its metric IDs, `exec.<name>.<id>`.
+        name:
+          type: string
+        state:
+          type: string
+          description: |-
+            "starting", "ok", "failing" (its last run failed), or "blocked" (it won't be run; `error`
+            says why).
+        timeout_s:
+          type: integer
+          format: int64
+          minimum: 0
+    Firing:
+      type: object
+      description: An alert that's going on now.
+      required:
+      - rule
+      - machine
+      - name
+      - title
+      - severity
+      - since_ms
+      properties:
+        machine:
+          type: string
+        name:
+          type: string
+        rule:
+          type: integer
+          description: Which rule (its place in the list).
+          minimum: 0
+        severity:
+          type: string
+        since_ms:
+          type: integer
+          format: int64
+          description: When the rule started being broken (ms).
+        title:
+          type: string
+          description: '"Disk usage (/) above 90%"'
+        value:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: The latest value, for metric rules.
+    FleetFile:
+      type: object
+      properties:
+        machine:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+    FleetStatus:
+      type: object
+      required:
+      - machines
+      - extra
+      - this_node_differs
+      properties:
+        extra:
+          type: array
+          items:
+            type: string
+          description: Paired here but not in the file.
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusRow'
+        this_node_differs:
+          type: boolean
+          description: The file gives this machine a different role or name than it has.
+    Headline:
+      type: object
+      properties:
+        cpu_pct:
+          type:
+          - number
+          - 'null'
+          format: double
+        hottest_c:
+          type:
+          - number
+          - 'null'
+          format: double
+        mem_pct:
+          type:
+          - number
+          - 'null'
+          format: double
+        net_rx:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Bytes per second over all interfaces (the agent already leaves out loopback).
+        net_tx:
+          type:
+          - number
+          - 'null'
+          format: double
+    History:
+      type: object
+      description: One metric's history for one machine.
+      required:
+      - tier
+      - series
+      properties:
+        desc:
+          oneOf:
+          - $ref: '#/components/schemas/MetricDesc'
+          - type: 'null'
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeriesHistory'
+        tier:
+          type: string
+          description: 'Which values these are: raw, minute or hour.'
+    HistorySettings:
+      type: object
+      required:
+      - keep_days
+      - machines
+      properties:
+        keep_days:
+          type: integer
+          format: int32
+          description: How many days of history this host keeps (config `history_days`).
+          minimum: 0
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoredMachine'
+          description: Every machine with history here, retired ones included.
+    IgnoreDisks:
+      type: object
+      required:
+      - ignored
+      properties:
+        ignored:
+          type: array
+          items:
+            type: string
+    JoinRequest:
+      type: object
+      required:
+      - host
+      - code
+      properties:
+        code:
+          type: string
+        host:
+          type: string
+          description: A discovered host's name or short ID, or `address[:port]`.
+    KeepBody:
+      type: object
+      required:
+      - keep_days
+      properties:
+        keep_days:
+          type: integer
+          format: int32
+          minimum: 0
+    Kind:
+      type: string
+      enum:
+      - gauge
+      - counter
+      - state
+      - info
+    Level:
+      type: string
+      description: How a value stands against its descriptor's levels, as the dashboard colours it.
+      enum:
+      - ok
+      - warn
+      - bad
+    LinkRequest:
+      type: object
+      properties:
+        app:
+          type: boolean
+          description: For the desktop app's window, which works while the browser dashboard is off.
+    LoginLink:
+      type: object
+      required:
+      - code
+      - expires_in_s
+      properties:
+        code:
+          type: string
+          description: Open `http://127.0.0.1:<port>/#login=<code>` within 60 s; works once.
+        expires_in_s:
+          type: integer
+          format: int64
+          minimum: 0
+    MachineDetail:
+      allOf:
+      - $ref: '#/components/schemas/MachineSummary'
+      - type: object
+        required:
+        - info
+        - metrics
+        - latest
+        properties:
+          info:
+            $ref: '#/components/schemas/MachineInfo'
+          latest:
+            type: array
+            items:
+              $ref: '#/components/schemas/Sample'
+          metrics:
+            type: array
+            items:
+              $ref: '#/components/schemas/MetricDesc'
+            description: 'Counters appear as `<unit>/s` gauges: the UI never sees raw counters.'
+    MachineInfo:
+      type: object
+      description: Static facts about a machine, sent once per connection in `Hello`.
+      required:
+      - hostname
+      - os
+      - os_version
+      - arch
+      - cpu_model
+      - cores
+      - ram_bytes
+      - agent_version
+      - role
+      properties:
+        agent_version:
+          type: string
+        arch:
+          type: string
+        config_path:
+          type: string
+          description: Where its config.toml is (1.5). Empty from older agents.
+        cores:
+          type: integer
+          format: int32
+          minimum: 0
+        cpu_model:
+          type: string
+        hostname:
+          type: string
+        name:
+          type: string
+          description: |-
+            Its display name: config `name`, else the hostname. Empty from agents before 1.4, whose
+            hosts keep the name from pairing.
+        os:
+          type: string
+        os_version:
+          type: string
+        ram_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        role:
+          type: string
+          description: 'The machine''s configured role: agent, host or both.'
+    MachineSummary:
+      type: object
+      required:
+      - id
+      - short_id
+      - name
+      - os
+      - role
+      - version
+      - online
+      - this_node
+      - last_seen_ms
+      - headline
+      - attention
+      properties:
+        attention:
+          $ref: '#/components/schemas/Attention'
+          description: Its values at amber or red now, for the tray's needs-a-look rows; `ok` while offline.
+        headline:
+          $ref: '#/components/schemas/Headline'
+        id:
+          type: string
+        last_seen_ms:
+          type: integer
+          format: int64
+        name:
+          type: string
+        online:
+          type: boolean
+        os:
+          type: string
+        role:
+          type: string
+          description: agent, host or both, as the machine reported it.
+        short_id:
+          type: string
+        this_node:
+          type: boolean
+        version:
+          type: string
+          description: The machine's mm-core version (core/Cargo.toml, raised with each change), so an outdated one stands out.
+    MetricDesc:
+      type: object
+      required:
+      - id
+      - title
+      - unit
+      - kind
+      - labels
+      - group
+      properties:
+        crit:
+          type:
+          - number
+          - 'null'
+          format: double
+        group:
+          type: string
+        help:
+          type:
+          - string
+          - 'null'
+          description: 'For people: what this is and what''s normal (the UI''s help tips).'
+        hint:
+          type:
+          - string
+          - 'null'
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/Kind'
+        labels:
+          type: array
+          items:
+            type: string
+        max:
+          type:
+          - number
+          - 'null'
+          format: double
+        min:
+          type:
+          - number
+          - 'null'
+          format: double
+        title:
+          type: string
+        unit:
+          type: string
+        warn:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: 'Higher is worse: at `warn` the UI shows a warning, at `crit` a problem.'
+    NameBody:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          description: 1–64 characters, no control characters.
+    NewEvent:
+      type: object
+      required:
+      - source
+      - message
+      properties:
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+        message:
+          type: string
+          description: At most 8 KB; longer is cut.
+        severity:
+          $ref: '#/components/schemas/Severity'
+        source:
+          type: string
+          description: 'Who''s sending: "backup", "rsync". Shown as given.'
+        title:
+          type: string
+    NewSession:
+      type: object
+      required:
+      - session
+      properties:
+        session:
+          type: string
+          description: |-
+            Send as `Authorization: Session <id>`, and on the WebSocket as the subprotocol
+            `mm.session.<id>` next to `mm.v1`. Not a cookie, which every port on 127.0.0.1 would get.
+    Origin:
+      type: string
+      description: |-
+        Where an event came from. Local ones carry the source their sender claimed: never shown as OS
+        events (ADR 0009).
+      enum:
+      - os
+      - local
+      - derived
+    OsEvents:
+      type: object
+      description: Which events this machine reads from its own OS log (config `os_events`, `os_event_processes`).
+      required:
+      - enabled
+      - processes
+      properties:
+        enabled:
+          type: boolean
+          description: Read OS log errors at all.
+        processes:
+          type: array
+          items:
+            type: string
+          description: 'macOS only: the processes whose errors and faults are read (none are without a list).'
+    Pairing:
+      type: object
+      required:
+      - peers
+      - discovered
+      properties:
+        discovered:
+          type: array
+          items:
+            $ref: '#/components/schemas/Discovered'
+          description: Hosts found on the LAN by mDNS that this node isn't paired with yet.
+        peers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Peer'
+    PairingCode:
+      type: object
+      required:
+      - code
+      - expires_in_s
+      - host
+      properties:
+        code:
+          type: string
+        expires_in_s:
+          type: integer
+          format: int64
+          minimum: 0
+        host:
+          type: string
+          description: 'The host whose code this is (on an agent, the host it relays to): `--pair <host> <code>`.'
+    Peer:
+      type: object
+      required:
+      - id
+      - name
+      - paired_at_ms
+      properties:
+        id:
+          type: string
+        last_addr:
+          type:
+          - string
+          - 'null'
+          description: Where we last reached a host (agents use it before falling back to discovery).
+        name:
+          type: string
+          description: Display name, taken from the peer's hostname at pairing; the user may rename it.
+        paired_at_ms:
+          type: integer
+          format: int64
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeerRole'
+          description: '`host`: we report to it. `agent`: it reports to us. Both when paired both ways.'
+          uniqueItems: true
+    PeerRole:
+      type: string
+      description: What the peer is to this node.
+      enum:
+      - host
+      - agent
+    PickedEvents:
+      type: object
+      description: Events picked one by one, as `GET /api/v1/events` gave them.
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoredEvent'
+          description: At most 1000 at a time.
+    Red:
+      type: object
+      description: A value the dashboard shows red, now or within the last hour.
+      required:
+      - machine
+      - name
+      - title
+      - severity
+      - since_ms
+      - last_ms
+      - now
+      - count
+      - value
+      properties:
+        count:
+          type: integer
+          description: Times it went red in the last hour (at least 1).
+          minimum: 0
+        last_ms:
+          type: integer
+          format: int64
+          description: When it was last seen red (ms).
+        machine:
+          type: string
+        name:
+          type: string
+        now:
+          type: boolean
+          description: Red right now.
+        severity:
+          type: string
+          description: 'Always "error": red is a problem.'
+        since_ms:
+          type: integer
+          format: int64
+          description: When it first went red, this time round (ms).
+        title:
+          type: string
+          description: '"CPU usage at or above 95%"'
+        value:
+          type: number
+          format: double
+          description: The latest value.
+    RemoteBody:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+        password:
+          type:
+          - string
+          - 'null'
+          description: A new password (at least 10 characters). Required to turn it on the first time.
+    RemoteInfo:
+      type: object
+      required:
+      - enabled
+      - password_set
+      - port
+      - addresses
+      properties:
+        addresses:
+          type: array
+          items:
+            type: string
+          description: 'Addresses to open from another computer: `https://<address>:<port>/`.'
+        enabled:
+          type: boolean
+        fingerprint:
+          type:
+          - string
+          - 'null'
+          description: SHA-256 of the HTTPS certificate, to check against what the browser shows.
+        password_set:
+          type: boolean
+        port:
+          type: integer
+          format: int32
+          minimum: 0
+    Role:
+      type: string
+      enum:
+      - agent
+      - host
+      - both
+    RoleBody:
+      type: object
+      required:
+      - role
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+    Rule:
+      type: object
+      required:
+      - metric
+      - minutes
+      properties:
+        above:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Fires when the value is above this…
+        below:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: …or below this (one of the two; neither for `offline`).
+        machines:
+          type: array
+          items:
+            type: string
+          description: Full machine IDs; empty means every machine.
+        metric:
+          type: string
+          description: A metric ID (`cpu.usage`, `disk.usage`, …), or `offline`.
+        minutes:
+          type: integer
+          format: int32
+          description: For this long (1 to 1440 minutes) before it fires.
+          minimum: 0
+        severity:
+          type: string
+    Sample:
+      type: object
+      required:
+      - id
+      - labels
+      - value
+      properties:
+        id:
+          type: string
+        labels:
+          type: object
+          description: Sorted, so serialising gives canonical JSON.
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+        text:
+          type:
+          - string
+          - 'null'
+          description: State/Info values travel here instead of `value`.
+        value:
+          type: number
+          format: double
+    SelfInfo:
+      type: object
+      required:
+      - id
+      - short_id
+      - name
+      - role
+      - version
+      - agent_port
+      - dashboard
+      - fleet
+      - os
+      properties:
+        agent_port:
+          type: integer
+          format: int32
+          description: Where this node accepts agents, when it's a host.
+          minimum: 0
+        config_problem:
+          type:
+          - string
+          - 'null'
+          description: |-
+            config.toml was edited by hand and has a mistake, so mm-core still runs with the
+            settings it had before: what's wrong. Absent when the file is fine.
+        dashboard:
+          type: boolean
+          description: Browsers get the dashboard (the desktop app always does).
+        fleet:
+          type: boolean
+          description: 'This node can show the fleet: it''s a host, or reports to one that relays it (ADR 0015).'
+        id:
+          type: string
+          description: Full node ID (64 hex digits).
+        name:
+          type: string
+        os:
+          type: string
+          description: '`linux`, `macos` or `windows`: which commands to show.'
+        role:
+          $ref: '#/components/schemas/Role'
+        short_id:
+          type: string
+          description: 'For people: `3F2A-9C1E`.'
+        version:
+          type: string
+    SendEvents:
+      type: object
+      description: Events for `POST /api/v1/events`.
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewEvent'
+          description: At most 50 at a time.
+    SeriesHistory:
+      type: object
+      required:
+      - labels
+      - points
+      properties:
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+          propertyNames:
+            type: string
+        points:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+              format: double
+          description: '`[time ms, average, low, high]`; raw values have all three the same.'
+    SessionRequest:
+      type: object
+      properties:
+        link:
+          type:
+          - string
+          - 'null'
+          description: A one-time login link code from `POST /api/v1/session/link` (what `mm-core open` uses).
+        password:
+          type:
+          - string
+          - 'null'
+          description: 'Remote access (HTTPS, port 47472) only: the password from `mm-core set-password`.'
+    Severity:
+      type: string
+      enum:
+      - debug
+      - info
+      - warning
+      - error
+      - critical
+    StatusRow:
+      type: object
+      required:
+      - name
+      - short_id
+      - role
+      - this_node
+      - expected
+      - paired
+      properties:
+        expected:
+          type: array
+          items:
+            $ref: '#/components/schemas/PeerRole'
+          description: 'What this machine should hold for it: `host` (report to it), `agent` (accept its reports).'
+        name:
+          type: string
+        online:
+          type:
+          - boolean
+          - 'null'
+          description: Online, when it reports to this machine; unknown otherwise.
+        paired:
+          type: boolean
+          description: Every expected pin is in place.
+        role:
+          $ref: '#/components/schemas/Role'
+        short_id:
+          type: string
+        this_node:
+          type: boolean
+    StoredEvent:
+      allOf:
+      - $ref: '#/components/schemas/Event'
+      - type: object
+        required:
+        - machine
+        properties:
+          machine:
+            type: string
+      description: An event and the machine it came from.
+    StoredMachine:
+      type: object
+      description: One machine's history on disk, for Settings.
+      required:
+      - id
+      - name
+      - bytes
+      properties:
+        bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        id:
+          type: string
+        name:
+          type: string
+          description: As it was when its history was last written; a retired machine keeps its name here.
+        oldest_ms:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: When its oldest value is from (ms); none if it has no files yet.
+    Syslog:
+      type: object
+      description: 'This machine''s syslog listener (config `syslog`, `syslog_port`): 127.0.0.1 only, UDP and TCP.'
+      required:
+      - enabled
+      - port
+      properties:
+        enabled:
+          type: boolean
+        port:
+          type: integer
+          format: int32
+          description: 5514 by default; below 1024 needs root on Linux and macOS.
+          minimum: 0
+    Update:
+      type: object
+      description: Live values for one machine, as the stream sends them.
+      required:
+      - machine
+      - ts
+      - samples
+      properties:
+        machine:
+          type: string
+        samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sample'
+        ts:
+          type: integer
+          format: int64
+    Volume:
+      type: object
+      description: A disk this machine would report, for Settings → This machine → Disks.
+      required:
+      - mount
+      - total
+      - used
+      properties:
+        mount:
+          type: string
+          description: 'Where it''s mounted: what `ignore_disks` lists.'
+        total:
+          type: integer
+          format: int64
+          description: Bytes.
+          minimum: 0
+        used:
+          type: integer
+          format: int64
+          minimum: 0

@@ -1,0 +1,10 @@
+[package]
+name = "protogen"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Regenerates core/src/proto from proto/ (cargo run -p protogen)"
+
+[dependencies]
+prost-build = "0.14"
+protoc-bin-vendored = "3"

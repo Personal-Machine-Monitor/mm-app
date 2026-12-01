@@ -1,0 +1,145 @@
+name: release
+
+# Push a version tag (v and the version in core/Cargo.toml) and this builds every download the
+# website links to, under the same fixed names, and drafts a GitHub release with them and their
+# checksums. Nothing is public until you open the draft and press Publish.
+#
+# The Mac builds are signed (and the app notarized) only when these repository secrets are set,
+# under Settings → Secrets and variables → Actions:
+#   APPLE_CERTIFICATE           your Developer ID Application certificate, exported as .p12, base64
+#   APPLE_CERTIFICATE_PASSWORD  the password you gave that .p12
+#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID   for notarizing (APPLE_PASSWORD: an app-specific one)
+# Without them the Mac files are unsigned, and macOS warns when they're first opened.
+#
+# Actions are pinned to exact commits, and nothing is cached between runs, so no other workflow or
+# changed tag can slip anything into a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'Personal-Machine-Monitor/mm-app'
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: The tag matches the version
+        run: |
+          v="$(scripts/version.sh)"
+          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "tag $GITHUB_REF_NAME, but the version is $v"; exit 1; }
+
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+              librsvg2-dev libxdo-dev libssl-dev
+          rustup target add x86_64-unknown-linux-musl
+
+      - if: runner.os == 'macOS'
+        name: Signing key (when the secrets are set)
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$APPLE_CERTIFICATE" ] || { echo "no APPLE_CERTIFICATE secret: the Mac builds will be unsigned"; exit 0; }
+          kc="$RUNNER_TEMP/release.keychain-db"
+          pw="$(openssl rand -hex 24)"
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          id="$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)"
+          [ -n "$id" ] || { echo "the certificate isn't a Developer ID Application one"; exit 1; }
+          echo "APPLE_SIGNING_IDENTITY=$id" >> "$GITHUB_ENV"
+
+      - name: Dashboard (embedded into mm-core)
+        working-directory: ui
+        run: npm ci --no-audit --no-fund && npm run check && npm test && npm run build
+
+      - name: mm-core
+        run: |
+          mkdir -p out
+          case "$RUNNER_OS" in
+          Linux)
+              cargo build --release -p mm-core --target x86_64-unknown-linux-musl
+              cp target/x86_64-unknown-linux-musl/release/mm-core out/mm-core-linux-x64 ;;
+          Windows)
+              cargo build --release -p mm-core
+              cp target/release/mm-core.exe out/mm-core-windows-x64.exe ;;
+          macOS)
+              cargo build --release -p mm-core
+              if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+                  codesign --force --sign "$APPLE_SIGNING_IDENTITY" --identifier io.github.atchett.mm-core \
+                      --options runtime --timestamp target/release/mm-core
+                  codesign --verify --strict target/release/mm-core
+              fi
+              cp target/release/mm-core out/mm-core-macos-arm64 ;;
+          esac
+
+      - name: Desktop app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cd app
+          npm ci --no-audit --no-fund
+          case "$RUNNER_OS" in
+          Linux)
+              npm run build -- --bundles deb
+              cp ../target/release/bundle/deb/*.deb ../out/Machine-Monitor-linux-x64.deb ;;
+          Windows)
+              npm run build -- --bundles nsis
+              cp ../target/release/bundle/nsis/*-setup.exe ../out/Machine-Monitor-windows-x64-setup.exe ;;
+          macOS)
+              # notarizes only with all three APPLE_ values and a signing identity; else Tauri skips it
+              [ -n "${APPLE_SIGNING_IDENTITY:-}" ] || unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+              npm run build -- --bundles app,dmg
+              cp ../target/release/bundle/dmg/*.dmg ../out/Machine-Monitor-macos-arm64.dmg ;;
+          esac
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ runner.os }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum -- * > SHA256SUMS.txt
+          ls -la
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
+              --title "Machine Monitor ${GITHUB_REF_NAME#v}" --notes "Downloads and install steps: the website's Download page." -- *

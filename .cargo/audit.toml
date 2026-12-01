@@ -1,0 +1,8 @@
+# cargo audit's settings for this repository.
+[advisories]
+ignore = [
+    # curve25519-dalek 4.1.3 (through spake2 0.4, pairing): wrong results on its AVX-512 backend.
+    # 4.x picks that backend only when built with nightly Rust; rust-toolchain.toml pins stable,
+    # so these builds never have it. Remove once spake2 moves to curve25519-dalek 5.1 or later.
+    "RUSTSEC-2026-0620",
+]

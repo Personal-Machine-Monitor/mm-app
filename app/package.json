@@ -1,0 +1,13 @@
+{
+  "name": "mm-desktop",
+  "private": true,
+  "description": "Builds the desktop app: npm ci && npm run build",
+  "scripts": {
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "icon": "tauri icon icons/app.svg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.4"
+  }
+}

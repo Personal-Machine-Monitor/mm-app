@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- this page ships inside the app and loads nothing else (app/src/editor.rs) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost">
+<title>config.toml</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f5f6f8, #0f1115);
+    --surface: light-dark(#ffffff, #171a21);
+    --text: light-dark(#16181d, #e6e8ec);
+    --muted: light-dark(#6b7280, #9097a3);
+    --border: light-dark(#e3e5ea, #262a33);
+    --accent: light-dark(#2563eb, #60a5fa);
+    --accent-soft: light-dark(rgba(37, 99, 235, 0.12), rgba(96, 165, 250, 0.16));
+    --good: light-dark(#16a34a, #4ade80);
+    --bad: light-dark(#dc2626, #f87171);
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 14px 16px;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, sans-serif;
+  }
+  header p { margin: 2px 0 0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .muted { color: var(--muted); }
+  .code { position: relative; flex: 1; min-height: 0; border-radius: 6px; background: var(--surface); }
+  .code pre, .code textarea {
+    box-sizing: border-box; margin: 0; padding: 8px 10px; width: 100%; height: 100%;
+    border: 1px solid var(--border); border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5;
+    /* long lines wrap, at the same places in both (same width, font and scrollbar) */
+    tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: normal;
+    overflow-x: hidden; overflow-y: scroll;
+  }
+  .code pre { position: absolute; inset: 0; color: var(--text); pointer-events: none; }
+  .code textarea {
+    position: relative; display: block; resize: none; outline: none;
+    background: transparent; color: transparent; caret-color: var(--text);
+  }
+  .code textarea:focus { border-color: var(--accent); }
+  .code textarea::selection { color: transparent; background: var(--accent-soft); }
+  .c { color: var(--muted); }
+  .s { color: light-dark(#15803d, #86efac); }
+  .k { color: var(--accent); }
+  .t { color: light-dark(#7c3aed, #c4b5fd); font-weight: 600; }
+  .n { color: light-dark(#d97706, #fbbf24); }
+  footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #note { flex: 1; min-width: 200px; white-space: pre-wrap; }
+  #note.bad { color: var(--bad); }
+  #note.good { color: var(--good); }
+  button {
+    font: inherit; color: var(--text); padding: 6px 14px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--surface); cursor: pointer;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: 0.5; cursor: default; }
+</style>
+</head>
+<body>
+  <header>
+    <strong>This machine's mm-core settings</strong>
+    <p class="muted">
+      <code id="path"></code>.<span id="admin" hidden> Saving asks for an administrator.</span>
+      mm-core picks up a saved file within a few seconds. How each setting works: <code>docs/architecture.md</code> and
+      <code>docs/collectors.md</code>.
+    </p>
+  </header>
+  <div class="code">
+    <pre id="back" aria-hidden="true"></pre>
+    <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="config.toml"></textarea>
+  </div>
+  <footer>
+    <span id="note" role="status"></span>
+    <button id="revert" disabled>Undo changes</button>
+    <button id="save" class="primary" disabled>Save</button>
+  </footer>
+  <script src="editor.js"></script>
+</body>
+</html>

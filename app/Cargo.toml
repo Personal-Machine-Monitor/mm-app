@@ -1,0 +1,35 @@
+[package]
+name = "mm-desktop"
+version = "0.1.86"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Personal-Machine-Monitor/mm-app"
+description = "machine-monitor desktop app: menu bar / tray icon and dashboard window"
+publish = false
+
+# Its own workspace: Tauri needs the OS webview libraries (webkit2gtk on Linux), so the root
+# workspace (mm-core) stays buildable without them.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+tauri = { version = "2.12", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2.7"
+ureq = { version = "3", default-features = false, features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+toml = "1"
+tauri-plugin-notification = "2.8"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -1,0 +1,179 @@
+// Agent ↔ host wire protocol, one Envelope per WebSocket binary frame.
+// Enum values carry their enum's name as a prefix (protobuf scoping); prost strips it in Rust.
+// docs/architecture.md §4, ADR 0004. Regenerate the Rust code with `cargo run -p protogen`.
+syntax = "proto3";
+package mm.v1;
+
+message Envelope {
+  int64 ts_ms = 1;                      // sender's clock
+  oneof msg {
+    Hello        hello         = 10;    // agent → host
+    Welcome      welcome       = 11;    // host → agent
+    Batch        snapshot      = 12;    // agent → host: every series, resets the ref table
+    Batch        delta         = 13;    // agent → host
+    RateMode     rate_mode     = 14;    // host → agent
+    ConfigUpdate config_update = 15;    // host → agent
+    EventBatch   events        = 16;    // agent → host (built in phase 4, ADR 0009)
+    Vouch        vouch         = 17;    // co-host → co-host: these agents are in the fleet (ADR 0012)
+    Revoke       revoke        = 18;    // co-host → co-host: these agents were revoked
+    ViewRequest  view_request  = 19;    // agent → host: read the fleet view (ADR 0015, 1.2)
+    ViewReply    view_reply    = 20;    // host → agent
+    ViewUpdate   view_update   = 21;    // host → agent: one live update for a STREAM request
+  }
+}
+
+message Hello {
+  uint32 proto_major = 1;
+  uint32 proto_minor = 2;
+  MachineInfo machine = 3;
+  repeated MetricDesc metrics = 4;
+  repeated string compression = 5;      // empty in v1; slot for zstd
+}
+
+message MachineInfo {
+  string hostname = 1;
+  string os = 2;
+  string os_version = 3;
+  string arch = 4;
+  string cpu_model = 5;
+  uint32 cores = 6;
+  uint64 ram_bytes = 7;
+  string agent_version = 8;
+  string role = 9;                      // the sender's configured role: agent, host or both
+  string name = 10;                     // 1.4: its display name (config `name`, else hostname)
+  string config_path = 11;              // 1.5: where its config.toml is
+}
+
+message MetricDesc {
+  string id = 1;
+  string title = 2;
+  string unit = 3;
+  Kind kind = 4;
+  repeated string labels = 5;
+  optional double min = 6;
+  optional double max = 7;
+  string group = 8;
+  string hint = 9;
+  // One or two sentences for people: what this is, and what's normal (UI help tips).
+  string help = 10;
+  // Higher is worse: at `warn` the UI shows a warning, at `crit` a problem.
+  optional double warn = 11;
+  optional double crit = 12;
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_GAUGE = 1;
+  KIND_COUNTER = 2;
+  KIND_STATE = 3;
+  KIND_INFO = 4;
+}
+
+message Batch {
+  repeated SeriesDef defs = 1;          // refs first seen in this batch
+  repeated Point points = 2;
+}
+
+message SeriesDef {
+  uint32 ref = 1;
+  string metric_id = 2;
+  map<string, string> labels = 3;
+}
+
+message Point {
+  uint32 ref = 1;
+  double value = 2;
+  string text = 3;
+}
+
+message Welcome {
+  uint32 proto_minor = 1;
+  RateMode rate_mode = 2;
+  repeated CollectorConfig collectors = 3;
+  repeated PeerRef cohosts = 4;         // the host's co-hosts: report to these too (ADR 0012)
+}
+
+// A machine named in fleet messages.
+message PeerRef {
+  string id = 1;                        // full node ID, hex
+  string name = 2;
+  string addr = 3;                      // last known address; empty if unknown
+}
+
+message Vouch {
+  repeated PeerRef agents = 1;
+}
+
+message Revoke {
+  repeated string ids = 1;
+}
+
+// A local API call relayed to a host (ADR 0015). Only the read-only fleet view is answered:
+// GET /api/v1/machines, GET /api/v1/machines/{id}, POST /api/v1/pairing/code, and
+// STREAM /api/v1/stream[?machines=…] (ViewUpdates until a CANCEL with the same id).
+message ViewRequest {
+  uint32 id = 1;                        // chosen by the agent; replies and updates carry it
+  string method = 2;                    // GET, POST, STREAM or CANCEL
+  string path = 3;                      // with its query string
+}
+
+message ViewReply {
+  uint32 id = 1;
+  uint32 status = 2;                    // HTTP status
+  bytes body = 3;                       // the local API's JSON
+}
+
+message ViewUpdate {
+  uint32 id = 1;
+  bytes body = 2;                       // one stream Update as JSON
+}
+
+message RateMode {
+  enum Mode {
+    MODE_IDLE = 0;
+    MODE_LIVE = 1;
+  }
+  Mode mode = 1;
+  uint32 ttl_s = 2;
+}
+
+message ConfigUpdate {
+  repeated CollectorConfig collectors = 1;
+}
+
+message CollectorConfig {
+  string name = 1;
+  bool enabled = 2;
+  uint32 interval_s = 3;
+}
+
+message EventBatch {
+  repeated Event events = 1;
+}
+
+message Event {
+  int64 ts_ms = 1;
+  string source = 2;                    // "backup", "journald", "eventlog:System"; as claimed for local messages
+  Severity severity = 3;
+  string title = 4;
+  string message = 5;                   // at most 8 KB
+  map<string, string> fields = 6;
+  Origin origin = 7;
+  uint32 suppressed = 8;                // > 0: a rate-limit summary standing in for this many events
+}
+
+enum Severity {
+  SEVERITY_UNSPECIFIED = 0;
+  SEVERITY_DEBUG = 1;
+  SEVERITY_INFO = 2;
+  SEVERITY_WARNING = 3;
+  SEVERITY_ERROR = 4;
+  SEVERITY_CRITICAL = 5;
+}
+
+enum Origin {
+  ORIGIN_UNSPECIFIED = 0;
+  ORIGIN_OS = 1;                               // an OS log: journald, Event Log, unified log
+  ORIGIN_LOCAL = 2;                            // sent by a program on the machine (mm-core send, syslog)
+  ORIGIN_DERIVED = 3;                          // from an alert rule
+}

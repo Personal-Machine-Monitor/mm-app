@@ -1,0 +1,24 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  budget:
+    if: github.repository == 'Personal-Machine-Monitor/mm-app'   # not in private copies
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - name: Idle agent, 10 minutes
+        shell: bash
+        run: cargo test --release --test bench -- --ignored --nocapture | tee bench.txt
+      - if: always()
+        shell: bash
+        run: grep '^|' bench.txt >> "$GITHUB_STEP_SUMMARY" || true
