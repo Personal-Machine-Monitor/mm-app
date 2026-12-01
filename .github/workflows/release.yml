@@ -115,7 +115,16 @@ jobs:
               # notarizes only with all three APPLE_ values and a signing identity; else Tauri skips it
               [ -n "${APPLE_SIGNING_IDENTITY:-}" ] || unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
               npm run build -- --bundles app,dmg
-              cp ../target/release/bundle/dmg/*.dmg ../out/Machine-Monitor-macos-arm64.dmg ;;
+              dmg="$(ls ../target/release/bundle/dmg/*.dmg)"
+              # Tauri notarizes the app inside, not the disk image around it, which macOS then
+              # refuses to open without a warning; so the image is notarized and stapled here too
+              if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+                  xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+                      --team-id "$APPLE_TEAM_ID" --wait
+                  xcrun stapler staple "$dmg"
+                  spctl -a -t open --context context:primary-signature -v "$dmg"
+              fi
+              cp "$dmg" ../out/Machine-Monitor-macos-arm64.dmg ;;
           esac
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
